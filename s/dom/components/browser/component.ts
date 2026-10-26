@@ -27,13 +27,13 @@ export const QuayBrowser = shadowElement(() => {
 	}
 
 	const renderTiles = () => html`
-		<div class="tiles">
+		<div class="tiles" part="tiles">
 			${getItems().map(item => html`
-				<div class="item" @click="${(e: Event) => trail.setTrail(e, item)}">
-					<div class="media-icon">
+				<div class="item" part="item" @click="${(e: Event) => trail.setTrail(e, item)}">
+					<div class="media-icon" part="thumbnail">
 						${config.renderPreview(item) ?? config.renderIcon(item, false)}
 					</div>
-					<div class="label" title="${config.renderLabel(item)}">
+					<div class="label" part="label" title="${config.renderLabel(item)}">
 						${config.renderLabel(item)}
 					</div>
 				</div>
@@ -58,7 +58,7 @@ export const QuayBrowser = shadowElement(() => {
 	// <sl-icon name=${item.taxon.icon}></sl-icon>
 
 	return html`
-		<div class="toolbar">
+		<div class="toolbar" part="toolbar">
 			<sl-button-group label="View mode">
 				<sl-tooltip content="Tiles">
 					<sl-button size="small" outline data-active=${viewMode === 'tiles'} @click=${() => setViewMode('tiles')}>
