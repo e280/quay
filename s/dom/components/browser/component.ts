@@ -1,5 +1,6 @@
 
 import {html} from "lit"
+import {repeat} from "lit/directives/repeat.js"
 import {shadowElement, useHost, useMount, useRender, useState, useStyles} from "@e280/sly"
 
 import styleCss from "./style.css.js"
@@ -28,7 +29,7 @@ export const QuayBrowser = shadowElement(() => {
 
 	const renderTiles = () => html`
 		<div class="tiles" part="tiles">
-			${getItems().map(item => html`
+			${repeat(getItems(), item => item.id, item => html`
 				<div class="item" part="item" @click="${(e: Event) => trail.setTrail(e, item)}">
 					<div class="media-icon" part="thumbnail">
 						${config.renderPreview(item) ?? config.renderIcon(item, false)}
@@ -43,7 +44,7 @@ export const QuayBrowser = shadowElement(() => {
 
 	const renderDetails = () => html`
 		<div class="details">
-			${getItems().map(item => html`
+			${repeat(getItems(), item => item.id, item => html`
 				<div @click=${(e: Event) => trail.setTrail(e, item)} class="card">
 					${config.renderIcon(item, false)}
 					<div class=meta>

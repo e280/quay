@@ -1,5 +1,6 @@
 
 import {html, TemplateResult} from "lit"
+import {repeat} from "lit/directives/repeat.js"
 import {shadow, useMount, useRender, useStyles} from "@e280/sly"
 
 import styleCss from "./style.css.js"
@@ -53,7 +54,7 @@ export const Tree = shadow((group: Group) => {
 				${item.kind === "folder"
 					? renderFolderItem(item)
 					: renderItem(item)}
-				${group.sort(item.children).map((item) => group.matches(item) ? renderTree(item) : null)}
+				${repeat(group.sort(item.children).filter(child => group.matches(child)), child => child.id, renderTree)}
 			</sl-tree-item>
 		`
 	}

@@ -1,5 +1,6 @@
 
 import {html} from "lit"
+import {repeat} from "lit/directives/repeat.js"
 import {shadowElement, useHost, useStyles} from "@e280/sly"
 
 import themeCss from "../../theme.css.js"
@@ -17,7 +18,7 @@ export const QuayBreadcrumb = shadowElement(() => {
 
 	return html`
 		<sl-breadcrumb>
-			${trail.signal().map(item => html`
+			${repeat(trail.signal(), item => item.id, item => html`
 				<sl-breadcrumb-item @click="${click(item)}">
 					${item === null
 						? "root"
