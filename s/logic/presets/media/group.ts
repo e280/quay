@@ -6,9 +6,9 @@ import {Content} from "@e280/sly"
 import {Group} from "../../group.js"
 import {Permissions} from "../../permissions.js"
 import {Codex} from "../../aspects/codex/codex.js"
-import {MediaFormat, MediaSchema} from "./schema.js"
 import {GroupConfig, SearchFn, SortFn} from "../../types.js"
 import {CodexItem} from "../../aspects/codex/parts/codex-item.js"
+import {MediaFormat, MediaSchema} from "./schema.js"
 
 export class MediaGroup extends Group<MediaSchema> {
 	static config = (): GroupConfig<MediaSchema> => {

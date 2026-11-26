@@ -1,11 +1,12 @@
 
-import {guarantee, sub} from "@e280/stz"
+import {collect, guarantee, sub} from "@e280/stz"
 import {Kv, MemoryMagazine, StorageMagazine, type Op} from "@e280/kv"
 
 import {MediaGroup} from "./group.js"
 import {Cellar} from "../../../cellar/cellar.js"
-import {MediaFormat, MediaProgress, MediaSchema} from "./schema.js"
 import {CodexItem} from "../../aspects/codex/parts/codex-item.js"
+import {generateId} from "../../aspects/codex/utils/generate-id.js"
+import {MediaFormat, MediaProgress, MediaSchema, ROOT_FOLDER_ID} from "./schema.js"
 
 export type MediaRecord = {
 	hash: string
@@ -15,21 +16,30 @@ export type MediaRecord = {
 	size: number
 	createdAt: number
 	updatedAt: number
+	folderId?: string
 }
+
+type FolderRecord = {label: string; parentId?: string}
 
 export class MediaLibrary extends MediaGroup {
 	static async open(scope: string, workerUrl: string | URL) {
 		const group = new this()
 		group.cellar = await Cellar.opfs("media", workerUrl)
-		const {index, magazine} = mediaIndex(scope)
-		group.#index = index
+		const {index, magazine, folders} = mediaIndex(scope)
+		group.#mediaIndex = index
+		group.#folderIndex = folders
 		group.#magazine = magazine
-		group.#lineage = [group.#index]
-		await group.#load()
+		group.#lineage = [group.#mediaIndex]
+		await group.#restoreFolders()
+		await group.#loadFiles()
 		return group
 	}
 
-	#index
+	#mediaIndex
+	#folderIndex
+
+	#folders = new Map<string, CodexItem<MediaSchema>>([[ROOT_FOLDER_ID, this.config.root]])
+
 	#magazine
 	#lineage
 	#root = this
@@ -41,16 +51,34 @@ export class MediaLibrary extends MediaGroup {
 
 	constructor() {
 		super()
-		const {index, magazine} = mediaIndex("default")
-		this.#index = index
+		if (this.config.root.isKind("folder"))
+			this.config.root.specimen.id = ROOT_FOLDER_ID
+		const {index, magazine, folders} = mediaIndex("default")
+		this.#mediaIndex = index
+		this.#folderIndex = folders
 		this.#magazine = magazine
-		this.#lineage = [this.#index]
+		this.#lineage = [this.#mediaIndex]
+		const permissions = this.config.permissions
+		this.config.permissions = item => {
+			const current = permissions(item)
+			return {
+				...current,
+				move: item.isKind("file") && !!item.specimen.hash,
+				delete: item.isKind("file") && current.delete,
+			}
+		}
 		this.on.upload.sub(({files, target}) => {
 			return this.#upload(files, target)
 		})
 		this.on.delete.sub(({items}) => {
 			const hashes = this.#hashes(items)
 			return this.#delete(hashes)
+		})
+		this.on.rename.sub(({item, newName}) => {
+			if (item.isKind("folder")) return this.#renameFolder(item, newName)
+		})
+		this.on.newFolder.sub(async({parent, name}) => {
+			await this.#createFolder(name, parent)
 		})
 	}
 
@@ -61,31 +89,89 @@ export class MediaLibrary extends MediaGroup {
 	async scope(name: string) {
 		const child = new MediaLibrary()
 		child.cellar = this.cellar
-		child.#index = this.#index.scope<MediaRecord>(name)
+		child.#mediaIndex = this.#mediaIndex.scope<MediaRecord>(name)
+		child.#folderIndex = this.#folderIndex.scope<FolderRecord>(name)
 		child.#magazine = this.#magazine
-		child.#lineage = [...this.#lineage, child.#index]
+		child.#lineage = [...this.#lineage, child.#mediaIndex]
 		child.#root = this.#root
-		await child.#load()
+		await child.#restoreFolders()
+		await child.#loadFiles()
 		this.#root.#family.add(child)
 		return child
 	}
 
+	async #createFolder(label: string, parent: CodexItem<MediaSchema>) {
+		const folderId = generateId()
+		const record = {label: label.trim(), parentId: this.#folderId(parent)}
+		if (!record.label) throw new Error("Folder name is required.")
+		await this.#folderIndex.set(folderId, record)
+		const folder = this.#attachFolder(folderId, record.label, parent)
+		this.on.refresh.pub({})
+		return folder
+	}
+
+	async #renameFolder(folder: CodexItem<MediaSchema>, label: string) {
+		const folderId = this.#folderId(folder)
+		if (folderId === ROOT_FOLDER_ID) throw new Error("Choose a folder to rename.")
+		label = label.trim()
+		if (!label) throw new Error("Folder name is required.")
+		await this.#folderIndex.set(folderId, {label, parentId: this.#folderId(folder.parent!)})
+		folder.specimen.label = label
+		this.on.refresh.pub({})
+	}
+
+	override async move(item: CodexItem<MediaSchema>, target: CodexItem<MediaSchema>) {
+		if (!item.isKind("file") || !item.specimen.hash || !this.permissions(item).move)
+			throw new Error("Choose an imported file to move.")
+		const folderId = this.#folderId(target)
+		const record = await this.#mediaIndex.need(item.specimen.hash)
+		await this.#mediaIndex.set(record.hash, {...record, folderId})
+		super.move(item, target)
+		this.on.refresh.pub({})
+	}
+
+	#folderId(item: CodexItem<MediaSchema>) {
+		if (item.isKind("folder") && item.specimen.id && this.#folders.get(item.specimen.id) === item)
+			return item.specimen.id
+		throw new Error("Choose a folder in this library.")
+	}
+
+	#attachFolder(folderId: string, label: string, parent: CodexItem<MediaSchema>) {
+		const folder = parent.create("folder", {label, id: folderId})
+		this.#folders.set(folderId, folder)
+		return folder
+	}
+
+	async #restoreFolders() {
+		const records = new Map(await collect(this.#folderIndex.entries()))
+
+		const restore = (id: string): CodexItem<MediaSchema> => {
+			const existing = this.#folders.get(id)
+			if (existing) return existing
+			const record = records.get(id)!
+			const parent = restore(record.parentId ?? ROOT_FOLDER_ID)
+			return this.#attachFolder(id, record.label, parent)
+		}
+		for (const id of records.keys()) restore(id)
+	}
+
 	async *records() {
-		for await (const [, record] of this.#index.entries())
+		for await (const [, record] of this.#mediaIndex.entries())
 			yield record
 	}
 
-	async include(hash: string) {
-		const record = await this.#root.#index.need(hash)
-		await this.#index.commit(this.#lineage.map(index => index.op.set(hash, record)))
-		await this.#syncAdded(record)
+	async include(hash: string, folder: CodexItem<MediaSchema> = this.config.root) {
+		const record = await this.#root.#mediaIndex.need(hash)
+		await this.#saveInLineage(record, this.#folderId(folder))
+		await this.#syncAdded(hash)
 	}
 
-	async #load(records: AsyncIterable<MediaRecord> | Iterable<MediaRecord> = this.records(), parent = this.config.root) {
+	async #loadFiles(records: AsyncIterable<MediaRecord> | Iterable<MediaRecord> = this.records()) {
 		for await (const record of records) {
 			if (record.format === "image" && !this.#objectUrls.has(record.hash))
 				await this.#loadPreview(record)
-			this.#attachRecord(record, parent)
+			const folder = this.#folders.get(record.folderId ?? ROOT_FOLDER_ID)
+			this.#attachFile(record, folder)
 		}
 		this.on.refresh.pub({})
 	}
@@ -95,16 +181,16 @@ export class MediaLibrary extends MediaGroup {
 	}
 
 	async #storeFile(file: File, parent: CodexItem<MediaSchema>) {
+		const folderId = this.#folderId(parent)
 		const item = this.#attachPending(file, parent)
 
 		try {
 			const hash = await this.cellar.write(trackProgress(file.stream(), loaded =>
 				this.progress.pub({item, loaded, total: file.size})
 			))
-			const record = await this.#saveRecord(file, hash)
+			await this.#saveFileRecord(file, hash, folderId)
 			item.destroy()
-			await this.#syncAdded(record, parent)
-			return record
+			await this.#syncAdded(hash)
 		}
 		catch (error) {
 			item.destroy()
@@ -126,8 +212,8 @@ export class MediaLibrary extends MediaGroup {
 		return item
 	}
 
-	async #saveRecord(file: File, hash: string) {
-		const existing = await this.#index.get(hash) ?? await this.#root.#index.get(hash)
+	async #saveFileRecord(file: File, hash: string, folderId: string) {
+		const existing = await this.#mediaIndex.get(hash) ?? await this.#root.#mediaIndex.get(hash)
 		const now = Date.now()
 		const record: MediaRecord = {
 			hash,
@@ -138,10 +224,19 @@ export class MediaLibrary extends MediaGroup {
 			createdAt: existing?.createdAt ?? now,
 			updatedAt: now,
 		}
-		await this.#index.commit(this.#lineage.map(index => index.op.set(hash, record)))
+		await this.#saveInLineage(record, folderId)
 		if (record.format === "image")
-			this.#setPreview(hash, URL.createObjectURL(file))
-		return record
+			this.#cachePreview(hash, file)
+	}
+
+	async #saveInLineage(record: MediaRecord, folderId: string) {
+		const ops = await Promise.all(this.#lineage.map(async index => {
+			const existing = await index.get(record.hash)
+			const newFileFolder = index === this.#mediaIndex ? folderId : ROOT_FOLDER_ID
+			const savedFolder = existing ? existing.folderId ?? ROOT_FOLDER_ID : newFileFolder
+			return index.op.set(record.hash, {...record, folderId: savedFolder})
+		}))
+		await this.#mediaIndex.commit(ops)
 	}
 
 	#hashes(items: CodexItem<MediaSchema>[]) {
@@ -151,7 +246,7 @@ export class MediaLibrary extends MediaGroup {
 	}
 
 	async #delete(hashes: string[]) {
-		const prefix = this.#index.op.delete("")[0]
+		const prefix = this.#mediaIndex.op.delete("")[0]
 		const scope = prefix.slice(0, -1)
 		const selected = new Set(hashes)
 		const changes: Op<MediaRecord>[] = []
@@ -172,7 +267,7 @@ export class MediaLibrary extends MediaGroup {
 
 	#syncDeleted(hashes: string[]) {
 		for (const library of this.#root.#family) {
-			if (!library.#lineage.includes(this.#index))
+			if (!library.#lineage.includes(this.#mediaIndex))
 				continue
 			for (const hash of hashes) {
 				library.findByHash(hash)?.destroy()
@@ -182,10 +277,10 @@ export class MediaLibrary extends MediaGroup {
 		}
 	}
 
-	async #syncAdded(record: MediaRecord, parent = this.config.root) {
+	async #syncAdded(hash: string) {
 		for (const library of this.#root.#family) {
-			if (this.#lineage.includes(library.#index))
-				await library.#load([record], library === this ? parent : library.config.root)
+			if (this.#lineage.includes(library.#mediaIndex))
+				await library.#loadFiles([await library.#mediaIndex.need(hash)])
 		}
 	}
 
@@ -203,7 +298,7 @@ export class MediaLibrary extends MediaGroup {
 		this.#objectUrls.clear()
 	}
 
-	#attachRecord(record: MediaRecord, parent = this.config.root) {
+	#attachFile(record: MediaRecord, parent = this.config.root) {
 		const existing = this.findByHash(record.hash)
 		if (existing)
 			return existing
@@ -223,13 +318,12 @@ export class MediaLibrary extends MediaGroup {
 	async #loadPreview(record: MediaRecord) {
 		const cask = await this.cellar.load(record.hash)
 		const blob = new Blob([cask.file], {type: record.mime || "image/*"})
-		return this.#setPreview(record.hash, URL.createObjectURL(blob))
+		this.#cachePreview(record.hash, blob)
 	}
 
-	#setPreview(hash: string, url: string) {
-		this.#revokePreview(hash)
-		this.#objectUrls.set(hash, url)
-		return url
+	#cachePreview(hash: string, blob: Blob) {
+		if (!this.#objectUrls.has(hash))
+			this.#objectUrls.set(hash, URL.createObjectURL(blob))
 	}
 
 	#revokePreview(hash: string) {
@@ -251,16 +345,15 @@ function mediaFormat(mime: string): MediaFormat {
 
 function mediaIndex(scope: string) {
 	const storage = globalThis.localStorage
-	if (storage) {
-		const magazine = new StorageMagazine(storage)
-		const index = new Kv<MediaRecord>(magazine)
-			.scope<MediaRecord>("quay", "media", scope)
-		return {index, magazine}
-	}
-
-	const magazine = guarantee(memoryMagazines, scope, () => new MemoryMagazine())
-	const index = new Kv<MediaRecord>(magazine)
-	return {index, magazine}
+	const magazine = storage
+		? new StorageMagazine(storage)
+		: guarantee(memoryMagazines, scope, () => new MemoryMagazine())
+	const media = new Kv<MediaRecord>(magazine)
+	const index = storage
+		? media.scope<MediaRecord>("quay", "media", scope)
+		: media
+	const folders = new Kv<FolderRecord>(magazine).scope<FolderRecord>("quay", "media-folders", scope)
+	return {index, magazine, folders}
 }
 
 function trackProgress(

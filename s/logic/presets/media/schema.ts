@@ -4,6 +4,7 @@ import {AsSchema} from "../../aspects/codex/parts/types.js"
 import {CodexItem} from "../../aspects/codex/parts/codex-item.js"
 
 export type MediaFormat = "video" | "image" | "audio" | "other"
+export const ROOT_FOLDER_ID = "root"
 
 export type MediaSchema = AsSchema<{
 	taxon: {
@@ -12,6 +13,7 @@ export type MediaSchema = AsSchema<{
 	specimens: {
 		folder: {
 			label: string
+			id?: string
 		}
 		file: {
 			label: string

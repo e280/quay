@@ -16,7 +16,7 @@ export class Group<Sc extends Schema = any> {
 	selectedSort = signal("")
 
 	on = {
-		newFolder: sub<[{parent: CodexItem<Sc>}]>(),
+		newFolder: sub<[{parent: CodexItem<Sc>, name: string}]>(),
 		move: sub<[{item: CodexItem<Sc>, target: CodexItem<Sc>}]>(),
 		delete: sub<[{items: CodexItem<Sc>[]}]>(),
 		rename: sub<[{item: CodexItem<Sc>, newName: string}]>(),
@@ -84,7 +84,7 @@ export class Group<Sc extends Schema = any> {
 		if(!this.permissions(item).rename)
 			throw new Error("rename permission not granted")
 
-		this.on.rename.pub({item, newName})
+		return this.on.rename.pub({item, newName})
 	}
 
 	upload(files: File[], folder: CodexItem<Sc>) {
@@ -95,11 +95,11 @@ export class Group<Sc extends Schema = any> {
 			.then(() => this.on.refresh.pub({}))
 	}
 
-	addFolder(parent: CodexItem<Sc>) {
+	addFolder(parent: CodexItem<Sc>, name = "New folder") {
 		if(!this.permissions(parent).newFolder)
 			throw new Error("add folder permission not granted")
 
-		this.on.newFolder.pub({parent})
+		return this.on.newFolder.pub({parent, name})
 	}
 
 	components = () => this.components
