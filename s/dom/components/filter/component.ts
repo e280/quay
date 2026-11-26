@@ -30,7 +30,7 @@ export const QuayFilter = shadowElement(() => {
 	return html`
 		<div class="panel">
 			<sl-dropdown>
-				<sl-button size="small" slot="trigger" caret>
+				<sl-button size="small" slot="trigger" aria-label="Filter media" ?caret=${!host.hasAttribute("no-caret")}>
 					<sl-icon name="funnel"></sl-icon>
 				</sl-button>
 			<sl-menu @sl-select=${onSelectFilter}>

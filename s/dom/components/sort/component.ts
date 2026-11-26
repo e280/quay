@@ -34,7 +34,7 @@ export const QuaySort = shadowElement(() => {
 	return html`
 		<div class="panel">
 			<sl-dropdown>
-				<sl-button size="small" slot="trigger" caret>
+				<sl-button size="small" slot="trigger" aria-label="Sort media" ?caret=${!host.hasAttribute("no-caret")}>
 					<sl-icon name="sort-down-alt"></sl-icon>
 				</sl-button>
 			<sl-menu @sl-select=${onSelectSort}>
