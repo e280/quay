@@ -4,46 +4,12 @@ export default css`
 
 :host { display: block; min-width: 0; }
 
-.toolbar {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--space-sm);
-	justify-content: flex-end;
-	padding: var(--space-sm);
-
-	sl-button {
-		background: var(--surface);
-		border-radius: var(--radius-small);
-
-		&[data-active=true] {
-			background: var(--surface-active);
-		}
-
-		&::part(base) {
-			display: flex;
-			align-items: center;
-			height: var(--control-height);
-			border-radius: var(--radius-small);
-		}
-
-		&::part(label) {
-			display: flex;
-			width: var(--control-width);
-		}
-	}
-}
-
-.tiles,
-.details {
-	padding: var(--space-sm);
-}
-
 .tiles {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-md) var(--space-sm);
 	width: 100%;
+	padding: var(--space-sm);
 
 	.item {
 		flex: 1 1 var(--quay-browser-thumb-width, 112px);
@@ -75,6 +41,7 @@ export default css`
 		}
 
 		.label {
+			pointer-events: none;
 			margin-top: var(--space-xs);
 			width: 100%;
 			max-width: 100%;
@@ -88,42 +55,9 @@ export default css`
 	}
 }
 
-.details {
-	.card {
-		display: flex;
-		gap: var(--space-md);
-		padding: var(--space-sm);
-		border: var(--border-width) solid var(--border);
-		background: var(--surface);
-		border-radius: var(--radius);
-		margin-bottom: var(--space-sm);
-		align-items: center;
-
-		.meta {
-			.name {
-				font-weight: 500;
-				color: var(--text);
-			}
-			.type {
-				font-size: var(--font-size-xs);
-				color: var(--text-subtle);
-			}
-		}
-	}
-}
-
 sl-icon {
 	font-size: var(--icon-size);
 	color: var(--icon);
-}
-
-sl-tooltip {
-	--sl-tooltip-arrow-size: 0;
-
-	&::part(body) {
-		background: var(--border);
-		color: var(--text-muted);
-	}
 }
 
 `

@@ -33,7 +33,7 @@ export const QuayBrowser = shadowElement(() => {
 					<div class="media-icon" part="thumbnail">
 						${config.renderPreview(item) ?? config.renderIcon(item, false)}
 					</div>
-					<div class="label" part="label" title="${config.renderLabel(item)}">
+					<div class="label" part="label" title=${item.specimen.label}>
 						${config.renderLabel(item)}
 					</div>
 				</div>
@@ -42,9 +42,6 @@ export const QuayBrowser = shadowElement(() => {
 	`
 
 	return html`
-		<div class="toolbar" part="toolbar">
-		</div>
-
 		${renderTiles()}
 	`
 })
