@@ -31,7 +31,6 @@ export default css`
 			border: var(--border-width) solid var(--border);
 			border-radius: var(--radius-small);
 			background: var(--surface);
-			pointer-events: none;
 
 			img {
 				width: 100%;

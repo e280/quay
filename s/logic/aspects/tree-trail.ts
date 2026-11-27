@@ -12,7 +12,10 @@ export class TreeTrail<Sc extends Schema> {
 
 	setTrail(e: Event, item: CodexItem<Sc>) {
 		if (e.target !== e.currentTarget) return
+		this.open(item)
+	}
 
+	open(item: CodexItem<Sc>) {
 		const trail: CodexItem<Sc>[] = []
 
 		let cur = item.kind === "folder"

@@ -18,6 +18,7 @@ export interface GroupConfig<Sc extends Schema> {
 	search: (terms: string[], item: CodexItem<Sc>) => boolean
 	renderIcon: (item: CodexItem<Sc>, opened: boolean) => Content
 	renderLabel: (item: CodexItem<Sc>) => Content
+	/** Interactive preview controls can stop click propagation to prevent navigation. */
 	renderPreview: (item: CodexItem<Sc>) => Content
 	permissions: (item: CodexItem<Sc>) => Permission
 }

@@ -29,8 +29,10 @@ export const QuayBrowser = shadowElement(() => {
 	const renderTiles = () => html`
 		<div class="tiles" part="tiles">
 			${repeat(getItems(), item => item.id, item => html`
-				<div class="item" part="item" @click="${(e: Event) => trail.setTrail(e, item)}">
-					<div class="media-icon" part="thumbnail">
+				<div class="item" part="item" @click=${(event: Event) => trail.setTrail(event, item)}>
+					<div class="media-icon" part="thumbnail" @click=${(event: Event) => {
+						if (!event.defaultPrevented) trail.open(item)
+					}}>
 						${config.renderPreview(item) ?? config.renderIcon(item, false)}
 					</div>
 					<div class="label" part="label" title=${item.specimen.label}>
