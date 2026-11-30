@@ -47,6 +47,7 @@ export class MediaLibrary extends MediaGroup {
 	#objectUrls = new Map<string, string>()
 
 	progress = sub<[MediaProgress]>()
+	fileAdded = sub<[{hash: string}]>()
 	cellar = new Cellar()
 
 	constructor() {
@@ -167,13 +168,15 @@ export class MediaLibrary extends MediaGroup {
 	}
 
 	async #loadFiles(records: AsyncIterable<MediaRecord> | Iterable<MediaRecord> = this.records()) {
+		let added = false
 		for await (const record of records) {
 			if (record.format === "image" && !this.#objectUrls.has(record.hash))
 				await this.#loadPreview(record)
 			const folder = this.#folders.get(record.folderId ?? ROOT_FOLDER_ID)
-			this.#attachFile(record, folder)
+			added = this.#attachFile(record, folder) || added
 		}
 		this.on.refresh.pub({})
+		return added
 	}
 
 	async #upload(files: File[], parent: CodexItem<MediaSchema>) {
@@ -279,8 +282,10 @@ export class MediaLibrary extends MediaGroup {
 
 	async #syncAdded(hash: string) {
 		for (const library of this.#root.#family) {
-			if (this.#lineage.includes(library.#mediaIndex))
-				await library.#loadFiles([await library.#mediaIndex.need(hash)])
+			if (this.#lineage.includes(library.#mediaIndex)) {
+				const added = await library.#loadFiles([await library.#mediaIndex.need(hash)])
+				if (added) void library.fileAdded.pub({hash})
+			}
 		}
 	}
 
@@ -301,7 +306,7 @@ export class MediaLibrary extends MediaGroup {
 	#attachFile(record: MediaRecord, parent = this.config.root) {
 		const existing = this.findByHash(record.hash)
 		if (existing)
-			return existing
+			return false
 
 		const item = this.config.codex.create("file", {
 			hash: record.hash,
@@ -312,7 +317,7 @@ export class MediaLibrary extends MediaGroup {
 			previewUrl: this.#objectUrls.get(record.hash) ?? null,
 		})
 		parent.attach(item)
-		return item
+		return true
 	}
 
 	async #loadPreview(record: MediaRecord) {

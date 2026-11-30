@@ -8,23 +8,15 @@ export default css`
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	position: relative;
+	flex-direction: column;
+	gap: var(--space-sm);
+	background: transparent;
+	color: var(--text-muted);
+	font: inherit;
+	cursor: pointer;
 	border: var(--border-width) dashed var(--border-muted);
 	border-radius: var(--radius);
 	transition: background var(--transition), border-color var(--transition), color var(--transition);
-}
-
-.dz-input {
-	width: 100%;
-	height: 100%;
-	z-index: var(--z-overlay);
-	font-size: var(--font-size-sm);
-	cursor: pointer;
-	opacity: 0;
-
-	&::file-selector-button {
-		display: none;
-	}
 }
 
 .dropzone:hover {
@@ -34,20 +26,7 @@ export default css`
 .dropzone[data-hovering] {
 	background: var(--surface-hover);
 	border-color: var(--primary);
-
-	& .dz-info {
-		color: var(--primary-soft);
-	}
-}
-
-.dz-info {
-	position: absolute;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: var(--space-sm);
-	color: var(--text-muted);
+	color: var(--primary-soft);
 }
 
 `

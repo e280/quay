@@ -20,9 +20,9 @@ export const QuayBreadcrumb = shadowElement(() => {
 		<sl-breadcrumb>
 			${repeat(trail.signal(), item => item.id, item => html`
 				<sl-breadcrumb-item @click="${click(item)}">
-					${item === null
+					<span style="pointer-events: none">${item === null
 						? "root"
-						: renderLabel(codex.require(item.id))}
+						: renderLabel(codex.require(item.id))}</span>
 				</sl-breadcrumb-item>
 			`)}
 		</sl-breadcrumb>
