@@ -1,5 +1,5 @@
 
-import {collect, guarantee, sub} from "@e280/stz"
+import {collect, guarantee, isHappy, sub} from "@e280/stz"
 import {Kv, MemoryMagazine, StorageMagazine, type Op} from "@e280/kv"
 
 import {MediaGroup} from "./group.js"
@@ -65,16 +65,13 @@ export class MediaLibrary extends MediaGroup {
 			return {
 				...current,
 				move: item.isKind("file") && !!item.specimen.hash,
-				delete: item.isKind("file") && current.delete,
+				delete: item !== this.config.root && current.delete,
 			}
 		}
 		this.on.upload.sub(({files, target}) => {
 			return this.#upload(files, target)
 		})
-		this.on.delete.sub(({items}) => {
-			const hashes = this.#hashes(items)
-			return this.#delete(hashes)
-		})
+		this.on.delete.sub(({items}) => this.#delete(items))
 		this.on.rename.sub(({item, newName}) => {
 			if (item.isKind("folder")) return this.#renameFolder(item, newName)
 		})
@@ -248,7 +245,15 @@ export class MediaLibrary extends MediaGroup {
 			.filter((hash): hash is string => !!hash)
 	}
 
-	async #delete(hashes: string[]) {
+	async #delete(items: CodexItem<MediaSchema>[]) {
+		const folderIds = items
+			.map(item => item.isKind("folder") ? item.specimen.id : undefined)
+			.filter(isHappy)
+		await this.#folderIndex.delete(...folderIds)
+		for (const id of folderIds)
+			this.#folders.delete(id)
+
+		const hashes = this.#hashes(items)
 		const prefix = this.#mediaIndex.op.delete("")[0]
 		const scope = prefix.slice(0, -1)
 		const selected = new Set(hashes)
