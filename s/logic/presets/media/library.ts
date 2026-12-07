@@ -68,9 +68,6 @@ export class MediaLibrary extends MediaGroup {
 				delete: item !== this.config.root && current.delete,
 			}
 		}
-		this.on.upload.sub(({files, target}) => {
-			return this.#upload(files, target)
-		})
 		this.on.delete.sub(({items}) => this.#delete(items))
 		this.on.rename.sub(({item, newName}) => {
 			if (item.isKind("folder")) return this.#renameFolder(item, newName)
@@ -176,8 +173,14 @@ export class MediaLibrary extends MediaGroup {
 		return added
 	}
 
-	async #upload(files: File[], parent: CodexItem<MediaSchema>) {
-		await Promise.all(files.map(file => this.#storeFile(file, parent)))
+	/** Upload files and return their content hashes in input order. */
+	override upload(files: File[], parent: CodexItem<MediaSchema>): Promise<string[]> {
+		if (!this.permissions(parent).upload)
+			throw new Error("upload permission not granted")
+		return Promise.all(files.map(file => this.#storeFile(file, parent))).then(async hashes => {
+			await super.upload(files, parent)
+			return hashes
+		})
 	}
 
 	async #storeFile(file: File, parent: CodexItem<MediaSchema>) {
@@ -191,6 +194,7 @@ export class MediaLibrary extends MediaGroup {
 			await this.#saveFileRecord(file, hash, folderId)
 			item.destroy()
 			await this.#syncAdded(hash)
+			return hash
 		}
 		catch (error) {
 			item.destroy()

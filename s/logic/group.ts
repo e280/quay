@@ -87,7 +87,7 @@ export class Group<Sc extends Schema = any> {
 		return this.on.rename.pub({item, newName})
 	}
 
-	upload(files: File[], folder: CodexItem<Sc>) {
+	upload(files: File[], folder: CodexItem<Sc>): Promise<unknown> {
 		if(!this.permissions(folder).upload)
 			throw new Error("upload permission not granted")
 
