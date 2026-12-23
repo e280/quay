@@ -35,6 +35,13 @@ export class MediaLibrary extends MediaGroup {
 		return group
 	}
 
+	/** Clear a child library and its descendants. Open instances are not updated. */
+	static async clear(scope: string, child: string, ...descendants: string[]) {
+		const {index, folders} = mediaIndex(scope)
+		await index.scope(child, ...descendants).subtree.clear()
+		await folders.scope(child, ...descendants).subtree.clear()
+	}
+
 	#mediaIndex
 	#folderIndex
 

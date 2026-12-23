@@ -89,6 +89,25 @@ export default Science.suite({
 		expect(await library.cellar.has(record.hash)).is(true)
 	}),
 
+	"clears a child library and its descendants": test(async() => {
+		const library = new MediaLibrary()
+		const project = await library.scope("clear-project")
+		const nested = await project.scope("nested")
+		await project.addFolder(project.config.root, "Folder")
+		await nested.addFolder(nested.config.root, "Nested folder")
+		await project.upload([file("clear.txt", "clear-media")], project.config.root.children[0])
+		nested.dispose()
+		project.dispose()
+
+		await MediaLibrary.clear("default", "clear-project")
+
+		const reopened = await library.scope("clear-project")
+		const reopenedNested = await reopened.scope("nested")
+		expect(reopened.config.root.children.length).is(0)
+		expect(reopenedNested.config.root.children.length).is(0)
+	}),
+
+
 })
 
 function file(name: string, text: string, type = "text/plain") {
