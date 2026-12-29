@@ -6,6 +6,7 @@ import {MediaGroup} from "./group.js"
 import {Cellar} from "../../../cellar/cellar.js"
 import {CodexItem} from "../../aspects/codex/parts/codex-item.js"
 import {generateId} from "../../aspects/codex/utils/generate-id.js"
+import {mediaFormat, trackProgress, videoThumbnail} from "./utils.js"
 import {MediaFormat, MediaProgress, MediaSchema, ROOT_FOLDER_ID} from "./schema.js"
 
 export type MediaRecord = {
@@ -171,10 +172,12 @@ export class MediaLibrary extends MediaGroup {
 	async #loadFiles(records: AsyncIterable<MediaRecord> | Iterable<MediaRecord> = this.records()) {
 		let added = false
 		for await (const record of records) {
-			if (record.format === "image" && !this.#objectUrls.has(record.hash))
-				await this.#loadPreview(record)
+			if (record.format === "image")
+				await this.#loadImagePreview(record)
 			const folder = this.#folders.get(record.folderId ?? ROOT_FOLDER_ID)
 			added = this.#attachFile(record, folder) || added
+			if (record.format === "video")
+				this.#loadVideoPreview(record)
 		}
 		this.on.refresh.pub({})
 		return added
@@ -336,7 +339,8 @@ export class MediaLibrary extends MediaGroup {
 		return true
 	}
 
-	async #loadPreview(record: MediaRecord) {
+	async #loadImagePreview(record: MediaRecord) {
+		if (this.#objectUrls.has(record.hash)) return
 		const cask = await this.cellar.load(record.hash)
 		const blob = new Blob([cask.file], {type: record.mime || "image/*"})
 		this.#cachePreview(record.hash, blob)
@@ -354,15 +358,22 @@ export class MediaLibrary extends MediaGroup {
 			this.#objectUrls.delete(hash)
 		}
 	}
+
+	#loadVideoPreview(record: MediaRecord) {
+		if (this.#objectUrls.has(record.hash)) return
+		void (async () => {
+			const {file} = await this.cellar.load(record.hash)
+			const blob = await videoThumbnail(new Blob([file], {type: record.mime}))
+			const item = this.findByHash(record.hash)
+			if (!blob || !item) return
+			this.#cachePreview(record.hash, blob)
+			item.specimen.previewUrl = this.#objectUrls.get(record.hash) ?? null
+			this.on.refresh.pub({})
+		})().catch(error => console.error("Could not generate video preview", error))
+	}
 }
 
-const mediaFormats = new Set(["video", "image", "audio"])
 const memoryMagazines = new Map<string, MemoryMagazine>()
-
-function mediaFormat(mime: string): MediaFormat {
-	const [type] = mime.split("/")
-	return mediaFormats.has(type) ? type as MediaFormat : "other"
-}
 
 function mediaIndex(scope: string) {
 	const storage = globalThis.localStorage
@@ -377,16 +388,3 @@ function mediaIndex(scope: string) {
 	return {index, magazine, folders}
 }
 
-function trackProgress(
-		readable: ReadableStream<Uint8Array>,
-		onProgress: (loaded: number) => void,
-	) {
-	let loaded = 0
-	return readable.pipeThrough(new TransformStream({
-		transform(chunk, controller) {
-			loaded += chunk.byteLength
-			onProgress(loaded)
-			controller.enqueue(chunk)
-		},
-	}))
-}
